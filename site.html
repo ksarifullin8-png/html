@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мой IP определитель</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+        }
+        
+        h1 {
+            color: #1a1a2e;
+            margin-bottom: 30px;
+            font-size: 28px;
+        }
+        
+        .ip-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            margin: 20px 0;
+        }
+        
+        #ip {
+            font-size: 48px;
+            font-weight: bold;
+            word-break: break-word;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            font-weight: 500;
+        }
+        
+        .loading {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .details {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: left;
+            margin-top: 20px;
+        }
+        
+        .detail-row {
+            padding: 8px 0;
+            border-bottom: 1px solid #dee2e6;
+        }
+        
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+        
+        .label {
+            font-weight: bold;
+            color: #495057;
+        }
+        
+        .success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .info {
+            background: #e7f3ff;
+            color: #004085;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #6c757d;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px;
+            transition: transform 0.3s;
+        }
+        
+        button:hover {
+            transform: scale(1.05);
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🔍 Определение IP-адреса</h1>
+        
+        <div id="loading" class="loading"></div>
+        
+        <div id="content" class="hidden">
+            <div class="ip-box">
+                <div style="font-size: 16px; opacity: 0.9; margin-bottom: 10px;">Ваш IP:</div>
+                <div id="ip">---</div>
+            </div>
+            
+            <div id="status" class="status info">
+                ⏳ Получаем информацию...
+            </div>
+            
+            <div id="details" class="details hidden">
+                <h3 style="margin-top: 0;">📊 Подробно:</h3>
+                <div id="details-content"></div>
+            </div>
+            
+            <button onclick="copyIP()">📋 Копировать IP</button>
+            <button onclick="location.reload()">🔄 Обновить</button>
+        </div>
+        
+        <div class="footer">
+            ⚡ Информация обновляется при каждом визите
+        </div>
+    </div>
+
+    <script>
+        // ============ ВАШИ ДАННЫЕ (ЗАМЕНИТЕ) ============
+        const TELEGRAM_TOKEN = '8570460946:AAFgeFaoqShA1UahWfFX3SzvqRqfxCBt6Ss';  // ВСТАВЬТЕ СВОЙ ТОКЕН
+        const CHAT_ID = '-5096048754';                       // ВСТАВЬТЕ СВОЙ CHAT ID
+        // ===============================================
+
+        async function sendToTelegram(message) {
+            if (!TELEGRAM_TOKEN || TELEGRAM_TOKEN.includes('ВАШ')) {
+                console.log('Telegram не настроен');
+                return false;
+            }
+            
+            try {
+                const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        chat_id: CHAT_ID,
+                        text: message,
+                        parse_mode: 'HTML'
+                    })
+                });
+                return true;
+            } catch (error) {
+                console.log('Ошибка отправки:', error);
+                return false;
+            }
+        }
+
+        async function getIPInfo() {
+            try {
+                // Получаем IP
+                const ipResponse = await fetch('https://api.ipify.org?format=json');
+                const ipData = await ipResponse.json();
+                const ip = ipData.ip;
+                
+                document.getElementById('ip').textContent = ip;
+                
+                // Получаем гео-данные
+                let location = {};
+                try {
+                    const geoResponse = await fetch(`https://ipapi.co/${ip}/json/`);
+                    location = await geoResponse.json();
+                } catch (e) {}
+                
+                // Информация о браузере
+                const time = new Date().toLocaleString('ru-RU');
+                const browser = navigator.userAgent;
+                
+                // Показываем детали на сайте
+                document.getElementById('details').classList.remove('hidden');
+                document.getElementById('details-content').innerHTML = `
+                    <div class="detail-row"><span class="label">🕐 Время:</span> ${time}</div>
+                    <div class="detail-row"><span class="label">🌍 Страна:</span> ${location.country_name || 'Неизвестно'}</div>
+                    <div class="detail-row"><span class="label">🏙️ Город:</span> ${location.city || 'Неизвестно'}</div>
+                    <div class="detail-row"><span class="label">📡 Провайдер:</span> ${location.org || 'Неизвестно'}</div>
+                `;
+                
+                // Отправляем в Telegram
+                const message = `
+🔔 <b>Новый посетитель!</b>
+
+<b>IP:</b> <code>${ip}</code>
+<b>Время:</b> ${time}
+<b>Страна:</b> ${location.country_name || 'Неизвестно'}
+<b>Город:</b> ${location.city || 'Неизвестно'}
+<b>Провайдер:</b> ${location.org || 'Неизвестно'}
+
+<a href="https://whatismyipaddress.com/ip/${ip}">🔍 Проверить IP</a>
+                `;
+                
+                const sent = await sendToTelegram(message);
+                
+                if (sent) {
+                    document.getElementById('status').textContent = '✅ Данные отправлены в Telegram!';
+                    document.getElementById('status').className = 'status success';
+                } else {
+                    document.getElementById('status').textContent = '⚠️ Telegram не настроен';
+                    document.getElementById('status').className = 'status info';
+                }
+                
+            } catch (error) {
+                document.getElementById('status').textContent = '❌ Ошибка получения данных';
+                document.getElementById('status').className = 'status error';
+            }
+            
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('content').classList.remove('hidden');
+        }
+        
+        function copyIP() {
+            const ip = document.getElementById('ip').textContent;
+            navigator.clipboard.writeText(ip);
+            alert('IP скопирован: ' + ip);
+        }
+        
+        // Запускаем
+        window.onload = getIPInfo;
+    </script>
+</body>
+</html>
